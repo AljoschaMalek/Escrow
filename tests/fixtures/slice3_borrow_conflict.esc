@@ -1,0 +1,9 @@
+// Slice 3: Shared vs exclusive borrow conflict -> MUST REJECT.
+
+fn main() {
+    let buf = create_buffer(64);
+    let r = view(buf);
+    let w = edit(buf);
+    write(w, "oops");
+    print(r);
+}

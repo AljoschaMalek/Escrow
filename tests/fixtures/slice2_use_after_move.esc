@@ -1,0 +1,11 @@
+// Slice 2: Use after move -> MUST REJECT.
+
+fn consume(b: Buffer) {
+    print(b);
+}
+
+fn main() {
+    let buf = create_buffer(64);
+    consume(buf);
+    print(buf);
+}

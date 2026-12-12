@@ -1,0 +1,14 @@
+// Slice 2: Conditional move -> MUST REJECT.
+
+fn consume(b: Buffer) {
+    print(b);
+}
+
+fn main() {
+    let buf = create_buffer(64);
+    let flag = true;
+    if flag {
+        consume(buf);
+    }
+    print(buf);
+}

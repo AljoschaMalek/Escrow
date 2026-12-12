@@ -1,0 +1,18 @@
+// Slice 1: integers, variables, conditionals, loops, functions.
+
+fn sum_to(n: int) -> int {
+    let i = 1;
+    let total = 0;
+    while i <= n {
+        total = total + i;
+        i = i + 1;
+    }
+    return total;
+}
+
+fn main() {
+    let ans = sum_to(5);
+    if ans == 15 {
+        print(ans);
+    }
+}

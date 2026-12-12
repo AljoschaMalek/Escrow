@@ -1,0 +1,13 @@
+// Slice 2: Deterministic cleanup on early return -> MUST ACCEPT & FREE ALL 3.
+
+fn main() {
+    let a = create_buffer(16);
+    let b = create_buffer(32);
+    let c = create_buffer(64);
+    if true {
+        return;
+    }
+    print(a);
+    print(b);
+    print(c);
+}

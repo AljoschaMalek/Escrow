@@ -1,0 +1,20 @@
+// Target walkthrough program from escrow.md (Slices 2 & 3)
+
+fn consume(b: Buffer) {
+    print(b);
+}
+
+fn main() {
+    let buf = create_buffer(64);
+
+    let r1 = view(buf);
+    let r2 = view(buf);       // Two readers can share the buffer.
+    print(r1);                // Last use of r1.
+    print(r2);                // Last use of r2.
+
+    let w = edit(buf);        // Both readers are finished.
+    write(w, "hello");        // Last use of w.
+
+    consume(buf);             // Ownership passes to the callee.
+    // print(buf);            // Uncommenting this causes a use-after-move error.
+}

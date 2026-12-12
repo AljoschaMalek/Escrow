@@ -1,0 +1,9 @@
+// Slice 3: Non-lexical lifetime (last use ends shared borrow) -> MUST ACCEPT.
+
+fn main() {
+    let buf = create_buffer(64);
+    let r = view(buf);
+    print(r);
+    let w = edit(buf);
+    write(w, "ok");
+}
