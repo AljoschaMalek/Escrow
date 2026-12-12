@@ -232,7 +232,13 @@ impl FnBuilder {
         }
 
         if !self.terminated {
-            self.emit_unwind_to_depth(depth, Some(block.span));
+            // Point block-exit drops at the closing `}` of the block (just like rustc E0597).
+            let end_span = Span::new(
+                block.span.file,
+                block.span.end.saturating_sub(1),
+                block.span.end,
+            );
+            self.emit_unwind_to_depth(depth, Some(end_span));
         }
         self.scopes.pop();
     }
