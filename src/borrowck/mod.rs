@@ -21,7 +21,7 @@ use crate::borrowck::audit::{ActiveBorrow, AuditPassResult};
 use crate::borrowck::liveness::LivenessResult;
 use crate::borrowck::moves::{MoveAnalysisResult, VarState};
 use crate::cfg::dump::{format_instruction, format_terminator, json_escape};
-use crate::cfg::ir::{CfgProgram, ControlFlowGraph};
+use crate::cfg::ir::{BlockPoint, CfgProgram, ControlFlowGraph};
 use crate::diag::{Diagnostic, SourceMap};
 use crate::sema::core_tree::{FnId, VarId};
 
@@ -33,6 +33,8 @@ pub struct FnAuditTrace {
     pub moves: MoveAnalysisResult,
     pub liveness: Option<LivenessResult>,
     pub audit: Option<AuditPassResult>,
+    pub error_point: Option<BlockPoint>,
+    pub error_code: Option<&'static str>,
 }
 
 /// Complete Stage 4 report across all functions in the program.
@@ -58,12 +60,16 @@ pub fn check(
         // Pass 1: Move & Initialization Analysis
         let (move_res, move_err) = moves::analyze_moves(&program.functions[idx]);
         if let Some(err) = move_err {
+            let err_pt = move_res.error_point;
+            let err_code = err.code;
             report.functions.push(FnAuditTrace {
                 fn_id,
                 fn_name,
                 moves: move_res,
                 liveness: None,
                 audit: None,
+                error_point: err_pt,
+                error_code: err_code,
             });
             return (report, Err(err.attach_source_map(source_map)));
         }
@@ -76,6 +82,8 @@ pub fn check(
 
         // Pass 3: Forward Access Audit (NLL)
         let (audit_res, audit_err) = audit::audit_borrows(&program.functions[idx], &live_res);
+        let err_pt = audit_res.error_point;
+        let err_code = audit_err.as_ref().and_then(|e| e.code);
 
         report.functions.push(FnAuditTrace {
             fn_id,
@@ -83,6 +91,8 @@ pub fn check(
             moves: move_res,
             liveness: Some(live_res),
             audit: Some(audit_res),
+            error_point: err_pt,
+            error_code: err_code,
         });
 
         if let Some(err) = audit_err {
@@ -116,7 +126,12 @@ pub fn format_trace(report: &AuditReport, program: &CfgProgram) -> String {
             let mut rows: Vec<(String, String, String, String, String)> =
                 Vec::with_capacity(bb.instructions.len() + 1);
             for (i, inst) in bb.instructions.iter().enumerate() {
-                let pt = format!("[{:>2}]", i);
+                let is_err = trace.error_point == Some(BlockPoint { block: bb.id, stmt_index: i });
+                let pt = if is_err {
+                    format!("![{:>2}]", i)
+                } else {
+                    format!(" [{:>2}]", i)
+                };
                 let inst_str = format_instruction(&inst.kind, cfg, program);
                 let states_str = fmt_var_states(&trace.moves.after[bi][i], cfg);
                 let live_str = trace
@@ -124,16 +139,30 @@ pub fn format_trace(report: &AuditReport, program: &CfgProgram) -> String {
                     .as_ref()
                     .map(|l| fmt_live_set(&l.live_after[bi][i], cfg))
                     .unwrap_or_else(|| "-".into());
-                let borrows_str = trace
+                let mut borrows_str = trace
                     .audit
                     .as_ref()
                     .map(|a| fmt_borrows(&a.borrows_after[bi][i], cfg))
                     .unwrap_or_else(|| "-".into());
+                if is_err {
+                    let code = trace.error_code.unwrap_or("ERR");
+                    borrows_str.push_str(&format!("  << {}", code));
+                }
                 rows.push((pt, inst_str, states_str, live_str, borrows_str));
             }
             let ti = bb.instructions.len();
+            let is_term_err = trace.error_point == Some(BlockPoint { block: bb.id, stmt_index: ti });
+            let mut term_borrows = trace
+                .audit
+                .as_ref()
+                .map(|a| fmt_borrows(&a.borrows_after[bi][ti], cfg))
+                .unwrap_or_else(|| "-".into());
+            if is_term_err {
+                let code = trace.error_code.unwrap_or("ERR");
+                term_borrows.push_str(&format!("  << {}", code));
+            }
             rows.push((
-                "[T ]".to_string(),
+                if is_term_err { "![T ]".into() } else { " [T ]".into() },
                 format_terminator(&bb.terminator, cfg),
                 fmt_var_states(&trace.moves.after[bi][ti], cfg),
                 trace
@@ -141,30 +170,26 @@ pub fn format_trace(report: &AuditReport, program: &CfgProgram) -> String {
                     .as_ref()
                     .map(|l| fmt_live_set(&l.live_after[bi][ti], cfg))
                     .unwrap_or_else(|| "-".into()),
-                trace
-                    .audit
-                    .as_ref()
-                    .map(|a| fmt_borrows(&a.borrows_after[bi][ti], cfg))
-                    .unwrap_or_else(|| "-".into()),
+                term_borrows,
             ));
 
             let w_inst = rows.iter().map(|r| r.1.len()).max().unwrap_or(11).max(11);
-            let w_state = rows.iter().map(|r| r.2.len()).max().unwrap_or(22).max(22);
-            let w_live = rows.iter().map(|r| r.3.len()).max().unwrap_or(17).max(17);
+            let w_state = rows.iter().map(|r| r.2.len()).max().unwrap_or(11).max(11);
+            let w_live = rows.iter().map(|r| r.3.len()).max().unwrap_or(9).max(9);
 
             writeln!(
                 out,
                 "  {:<5} | {:<w_inst$} | {:<w_state$} | {:<w_live$} | {}",
                 "Pt",
                 "Instruction",
-                "Pass 1: States (after)",
-                "Pass 2: LiveAfter",
-                "Pass 3: ActiveBorrows (after)"
+                "States (P1)",
+                "Live (P2)",
+                "Active Borrows (P3)"
             )
             .ok();
             writeln!(
                 out,
-                "  {:-<5}-+-{:-<w_inst$}-+-{:-<w_state$}-+-{:-<w_live$}-+-{:-<29}",
+                "  {:-<5}-+-{:-<w_inst$}-+-{:-<w_state$}-+-{:-<w_live$}-+-{:-<22}",
                 "", "", "", "", ""
             )
             .ok();
@@ -227,12 +252,18 @@ pub fn format_trace_json(report: &AuditReport, program: &CfgProgram) -> String {
                     .as_ref()
                     .map(|a| fmt_borrows(&a.borrows_after[bi][i], cfg))
                     .unwrap_or_default();
+                let is_error = trace.error_point
+                    == Some(BlockPoint {
+                        block: bb.id,
+                        stmt_index: i,
+                    });
                 let comma = if i + 1 < total { "," } else { "" };
                 writeln!(
                     out,
-                    "            {{\"index\": {}, \"is_terminator\": {}, \"op\": \"{}\", \"states_after\": \"{}\", \"live_after\": \"{}\", \"borrows_after\": \"{}\"}}{}",
+                    "            {{\"index\": {}, \"is_terminator\": {}, \"is_error\": {}, \"op\": \"{}\", \"states_after\": \"{}\", \"live_after\": \"{}\", \"borrows_after\": \"{}\"}}{}",
                     i,
                     is_term,
+                    is_error,
                     json_escape(&text),
                     json_escape(&states),
                     json_escape(&live),
@@ -257,11 +288,8 @@ fn fmt_var_states(states: &[VarState], cfg: &ControlFlowGraph) -> String {
     let mut parts = Vec::new();
     for (idx, st) in states.iter().enumerate() {
         let info = &cfg.vars[idx];
-        // Hide Uninit variables to keep trace tables focused on initialized/moved state transitions.
-        if *st == VarState::Uninit {
-            continue;
-        }
-        if info.is_temp && info.ty.is_copyable() {
+        // Focus on programmer variables and hide Uninit noise so tables stay compact (<115 cols).
+        if *st == VarState::Uninit || info.is_temp {
             continue;
         }
         parts.push(format!("{}:{}", info.name, st.short_label()));
@@ -290,7 +318,7 @@ fn fmt_borrows(borrows: &BTreeSet<ActiveBorrow>, cfg: &ControlFlowGraph) -> Stri
             .iter()
             .map(|b| {
                 format!(
-                    "{} -> {}({})",
+                    "{}:{}({})",
                     cfg.var_name(b.holder),
                     b.kind,
                     cfg.var_name(b.target)

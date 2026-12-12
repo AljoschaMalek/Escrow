@@ -237,6 +237,8 @@ impl Diagnostic {
                 });
             }
         }
+        // Sort labels in natural top-to-bottom source order (matching rustc).
+        labels.sort_by_key(|l| (l.span.file, l.span.start, l.span.end));
 
         // Render primary location header first if available.
         let header_span = self.span.or_else(|| labels.first().map(|l| l.span));
@@ -258,10 +260,21 @@ impl Diagnostic {
             out.push_str(&format!("{:width$} |\n", "", width = gutter));
         }
 
+        let mut prev_loc: Option<(FileId, usize)> = None;
         for label in &labels {
             if let Some(file) = source_map.get(label.span.file) {
                 let (start_line, start_col) = file.line_col(label.span.start);
                 let (end_line, end_col) = file.line_col(label.span.end.max(label.span.start));
+                if let Some((pf, pl)) = prev_loc {
+                    if pf != label.span.file {
+                        out.push_str(&format!("  --> {}\n", source_map.format_location(label.span)));
+                        out.push_str(&format!("{:width$} |\n", "", width = gutter));
+                    } else if start_line > pl + 1 {
+                        out.push_str("...\n");
+                    }
+                }
+                prev_loc = Some((label.span.file, start_line));
+
                 let text = file.line_text(start_line);
                 out.push_str(&format!(
                     "{:>width$} | {}\n",

@@ -52,6 +52,8 @@ pub struct ActiveBorrow {
 pub struct AuditPassResult {
     pub borrows_before: Vec<Vec<BTreeSet<ActiveBorrow>>>,
     pub borrows_after: Vec<Vec<BTreeSet<ActiveBorrow>>>,
+    /// Exact CFG point where the first borrow conflict was detected, if any.
+    pub error_point: Option<BlockPoint>,
 }
 
 /// Run fixed-point Pass 3 Borrow & Access Audit on `cfg` using `liveness`.
@@ -119,6 +121,7 @@ pub fn audit_borrows(
     let mut borrows_before = Vec::with_capacity(num_blocks);
     let mut borrows_after = Vec::with_capacity(num_blocks);
     let mut first_error: Option<Diagnostic> = None;
+    let mut error_point: Option<BlockPoint> = None;
 
     for bb in &cfg.blocks {
         let bi = bb.id.0 as usize;
@@ -135,6 +138,10 @@ pub fn audit_borrows(
             if reachable && first_error.is_none() {
                 if let Err(err) = check_inst_access(&active, &inst.kind, inst.span, cfg) {
                     first_error = Some(err);
+                    error_point = Some(BlockPoint {
+                        block: bb.id,
+                        stmt_index: i,
+                    });
                 }
             }
 
@@ -150,6 +157,10 @@ pub fn audit_borrows(
         if reachable && first_error.is_none() {
             if let Err(err) = check_term_access(&active, &bb.terminator, bb.term_span, cfg) {
                 first_error = Some(err);
+                error_point = Some(BlockPoint {
+                    block: bb.id,
+                    stmt_index: term_idx,
+                });
             }
         }
 
@@ -164,6 +175,7 @@ pub fn audit_borrows(
         AuditPassResult {
             borrows_before,
             borrows_after,
+            error_point,
         },
         first_error,
     )

@@ -401,7 +401,7 @@ fn all_inspection_dumpers_produce_structured_output() {
     assert!(cfg_txt.contains("call consume(move buf)"));
     assert!(dot_txt.starts_with("digraph EscrowCFG {"));
     assert!(cfg_json.contains("\"functions\":"));
-    assert!(audit_txt.contains("Pass 3: ActiveBorrows"));
+    assert!(audit_txt.contains("Active Borrows (P3)"));
     assert!(audit_json.contains("\"drops_eliminated\": 1"));
     assert!(run.heap_trace_text.contains("isFreed verified: OK"));
 }

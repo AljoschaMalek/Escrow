@@ -85,6 +85,8 @@ pub struct MoveAnalysisResult {
     /// Number of `Free` instructions eliminated or converted to conditional drop flags.
     pub drops_eliminated: usize,
     pub drops_made_conditional: usize,
+    /// Exact CFG point where the first move error was detected, if any.
+    pub error_point: Option<BlockPoint>,
 }
 
 /// Run fixed-point Pass 1 Move Analysis on `cfg` without mutating it.
@@ -161,6 +163,7 @@ pub fn analyze_moves(cfg: &ControlFlowGraph) -> (MoveAnalysisResult, Option<Diag
     let mut before = Vec::with_capacity(num_blocks);
     let mut after = Vec::with_capacity(num_blocks);
     let mut first_error: Option<Diagnostic> = None;
+    let mut error_point: Option<BlockPoint> = None;
 
     for bb in &cfg.blocks {
         let mut b_before = Vec::with_capacity(bb.instructions.len() + 1);
@@ -171,11 +174,15 @@ pub fn analyze_moves(cfg: &ControlFlowGraph) -> (MoveAnalysisResult, Option<Diag
             .clone()
             .unwrap_or_else(|| vec![VarState::Uninit; num_vars]);
 
-        for inst in &bb.instructions {
+        for (i, inst) in bb.instructions.iter().enumerate() {
             b_before.push(cur.clone());
             if reachable && first_error.is_none() {
                 if let Err(err) = check_instruction(&cur, &inst.kind, inst.span, cfg) {
                     first_error = Some(err);
+                    error_point = Some(BlockPoint {
+                        block: bb.id,
+                        stmt_index: i,
+                    });
                 }
             }
             apply_instruction(&mut cur, &inst.kind, inst.span, cfg);
@@ -186,6 +193,10 @@ pub fn analyze_moves(cfg: &ControlFlowGraph) -> (MoveAnalysisResult, Option<Diag
         if reachable && first_error.is_none() {
             if let Err(err) = check_terminator(&cur, &bb.terminator, bb.term_span, cfg) {
                 first_error = Some(err);
+                error_point = Some(BlockPoint {
+                    block: bb.id,
+                    stmt_index: bb.instructions.len(),
+                });
             }
         }
         apply_terminator(&mut cur, &bb.terminator, bb.term_span, cfg);
@@ -201,6 +212,7 @@ pub fn analyze_moves(cfg: &ControlFlowGraph) -> (MoveAnalysisResult, Option<Diag
             after,
             drops_eliminated: 0,
             drops_made_conditional: 0,
+            error_point,
         },
         first_error,
     )

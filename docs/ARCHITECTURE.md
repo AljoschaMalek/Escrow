@@ -141,16 +141,16 @@ Tracks active loans `{ holder -> kind(target) }` forward to fixed point, taking 
 Running `escrow examples/demo.esc --trace-audit` produces:
 
 ```text
-  Pt    | Instruction                       | Pass 1: States (after)               | Pass 2: LiveAfter | Pass 3: ActiveBorrows (after)
-  ------+-----------------------------------+--------------------------------------+-------------------+-----------------------------------
-  [ 1]  | buf = call create_buffer(copy t0) | buf:Alive                            | {buf}             | {}
-  [ 2]  | r1 = view(buf)                    | buf:Alive, r1:Alive                  | {buf, r1}         | {r1 -> view(buf)}
-  [ 3]  | r2 = view(buf)                    | buf:Alive, r1:Alive, r2:Alive        | {buf, r1, r2}     | {r1 -> view(buf), r2 -> view(buf)}
-  [ 4]  | t1 = call print(read r1)          | buf:Alive, r1:Alive, r2:Alive        | {buf, r2}         | {r2 -> view(buf)}
-  [ 5]  | t2 = call print(read r2)          | buf:Alive, r1:Alive, r2:Alive        | {buf}             | {}
-  [ 6]  | w = edit(buf)                     | buf:Alive, r1:Alive, r2:Alive, w:Al… | {buf, w}          | {w -> edit(buf)}
-  [ 8]  | *w = t3                           | buf:Alive, r1:Alive, r2:Alive, w:Al… | {buf, t3}         | {}
-  [11]  | t4 = call consume(move buf)       | buf:Moved, r1:Alive, r2:Alive, w:Al… | {}                | {}
+  Pt    | Instruction                       | States (P1)                        | Live (P2)     | Active Borrows (P3)
+  ------+-----------------------------------+------------------------------------+---------------+-------------------------------
+   [ 1] | buf = call create_buffer(copy t0) | buf:Alive                          | {buf}         | {}
+   [ 2] | r1 = view(buf)                    | buf:Alive, r1:Alive                | {buf, r1}     | {r1:view(buf)}
+   [ 3] | r2 = view(buf)                    | buf:Alive, r1:Alive, r2:Alive      | {buf, r1, r2} | {r1:view(buf), r2:view(buf)}
+   [ 4] | t1 = call print(read r1)          | buf:Alive, r1:Alive, r2:Alive      | {buf, r2}     | {r2:view(buf)}
+   [ 5] | t2 = call print(read r2)          | buf:Alive, r1:Alive, r2:Alive      | {buf}         | {}
+   [ 6] | w = edit(buf)                     | buf:Alive, r1:Alive, r2:Alive, w:A | {buf, w}      | {w:edit(buf)}
+   [ 8] | *w = t3                           | buf:Alive, r1:Alive, r2:Alive, w:A | {buf, t3}     | {}
+   [11] | t4 = call consume(move buf)       | buf:Moved, r1:Alive, r2:Alive, w:A | {}            | {}
 ```
 
 Notice instruction `[5]` (`print(r2)`): `r2` drops out of `LiveAfter`, so `ActiveBorrows` becomes `{}`—allowing `[6] w = edit(buf)` in the exact same lexical block. Meanwhile, `[11]` moves `buf` into `consume`, so Drop Elaboration deletes `free buf` from `main` (`drops eliminated: 1`).
