@@ -1,14 +1,12 @@
-//! Stage 3: Control-Flow Graph (CFG / Flowchart) representation, builder, and dumper.
-//! Active from: Slice 1.
+//! Stage 3 — Control-Flow Graph module entry point.
 
 pub mod builder;
 pub mod dump;
 pub mod ir;
 
-use crate::diag::Diagnostic;
-use crate::sema::CheckedProgram;
-use ir::ProgramCfg;
+use crate::diag::{Diagnostic, SourceMap};
+use crate::sema::core_tree::CheckedProgram;
 
-pub fn build(checked: &CheckedProgram) -> Result<ProgramCfg, Diagnostic> {
-    builder::build_program(checked)
+pub fn build(checked: &CheckedProgram, source_map: &SourceMap) -> Result<ir::CfgProgram, Diagnostic> {
+    builder::build(checked, source_map)
 }

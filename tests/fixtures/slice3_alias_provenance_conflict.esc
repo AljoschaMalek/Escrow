@@ -1,0 +1,10 @@
+// Slice 3: Borrow provenance propagation through reference copy -> MUST REJECT (E0501).
+
+fn main() {
+    let buf = create_buffer(64);
+    let r1 = view(buf);
+    let r2 = r1;          // `r2` inherits the shared borrow of `buf`!
+    let w = edit(buf);    // `r1` is dead, but `r2` is STILL LIVE below!
+    write(w, "conflict");
+    print(r2);
+}

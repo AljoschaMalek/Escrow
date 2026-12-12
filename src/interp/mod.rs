@@ -1,12 +1,15 @@
-//! Stage 5: Reference Interpreter + Sanity-Check Simulated Heap.
-//! Active from: Slice 1 (stack values) -> Slice 2 (heap + isFreed ICE checks).
+//! Stage 5 — Interpreter module entry point.
 
 pub mod heap;
 pub mod vm;
 
-use crate::cfg::ir::ProgramCfg;
-use crate::diag::Diagnostic;
+use crate::cfg::ir::CfgProgram;
+use crate::diag::{Diagnostic, SourceMap};
 
-pub fn run(program: &ProgramCfg) -> Result<(), Diagnostic> {
-    vm::execute(program)
+pub fn run(
+    program: &CfgProgram,
+    source_map: &SourceMap,
+    print_stdout: bool,
+) -> Result<vm::RunReport, Diagnostic> {
+    vm::run(program, source_map, print_stdout)
 }

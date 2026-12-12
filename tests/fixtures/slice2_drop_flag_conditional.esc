@@ -1,0 +1,18 @@
+// Slice 2: Conditional move WITHOUT later use -> MUST ACCEPT using runtime drop flags (`free?`).
+
+fn consume(b: Buffer) {
+    print(b);
+}
+
+fn maybe_consume(flag: bool) {
+    let buf = create_buffer(32);
+    if flag {
+        consume(buf);
+    }
+    // `buf` is MaybeMoved here -> Drop Elaboration emits `free? buf` (guarded by drop flag).
+}
+
+fn main() {
+    maybe_consume(true);
+    maybe_consume(false);
+}

@@ -1,0 +1,11 @@
+// Root module demonstrating multi-file `import` dependency resolution.
+import modules_helper;
+
+fn main() {
+    let buf = create_buffer(64);
+    let w = edit(buf);
+    greet_buffer(w);
+    let r = view(buf);
+    assert(len(r) == 11);
+    print(r);
+}

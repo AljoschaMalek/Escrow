@@ -1,0 +1,14 @@
+// Slice 2: Moving a value inside a loop -> MUST REJECT (fixed-point Pass 1).
+
+fn consume(b: Buffer) {
+    print(b);
+}
+
+fn main() {
+    let buf = create_buffer(64);
+    let i = 0;
+    while i < 2 {
+        consume(buf);
+        i += 1;
+    }
+}

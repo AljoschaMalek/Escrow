@@ -1,0 +1,27 @@
+// Full feature showcase: structs, recursive drop, `for` loops, `+=`, method call sugar, NLL.
+
+struct Counter {
+    value: int,
+    label: Buffer,
+}
+
+fn bump(c: Edit<Counter>, delta: int) {
+    c.value += delta;
+}
+
+fn main() {
+    let buf = create_buffer(32);
+    let w = edit(buf);
+    w.write("sum=");
+    assert(w.len() == 4);
+
+    let c = Counter { value: 0, label: buf };
+    for i in 1..6 {
+        let wc = edit(c);
+        bump(wc, i);
+    }
+
+    let rc = view(c);
+    assert(rc.value == 15);
+    print(rc.value);
+}

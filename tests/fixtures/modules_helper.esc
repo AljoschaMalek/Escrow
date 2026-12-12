@@ -1,0 +1,5 @@
+// Helper module imported by `modules_root.esc`.
+
+fn greet_buffer(w: Edit<Buffer>) {
+    write(w, "from_module");
+}

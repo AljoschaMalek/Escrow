@@ -1,0 +1,10 @@
+// Slice 3: Dangling reference escaping inner scope -> MUST REJECT (E0503).
+
+fn main() {
+    let r: View<Buffer>;
+    {
+        let inner = create_buffer(16);
+        r = view(inner);
+    }
+    print(r);
+}
