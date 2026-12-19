@@ -49,11 +49,19 @@
          │
          ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ Stage 5 — Interpreter & Simulated Heap (`src/interp/`)                  │
+│ Stage 5a — Interpreter & Simulated Heap (`src/interp/`)                 │
 │   vm.rs    : Execute verified BasicBlocks; stack slots hold drop flags  │
 │   heap.rs  : SimulatedHeap with `is_freed` checks + recursive struct    │
 │              drops + exit leak check (ICE001 / ICE002 / ICE003)         │
 │   Inspect  : --trace-heap, --dump-json                                  │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Stage 5b — Native Cranelift Backend (`src/codegen/`)                    │
+│   layout.rs    : C-ABI sizeof/alignof/field offsets + CLIF types        │
+│   cranelift.rs : CFG -> CLIF IR -> native x86-64/ARM64 `.obj` + glue    │
+│   runtime.rs   : Embedded `escrow_rt.c` + optional ESCROW_DEBUG_HEAP=1  │
+│   linker.rs    : Links `.obj` + `escrow_rt.c` -> standalone `.exe`      │
+│   Inspect      : --dump-clif, --dump-asm, --emit-obj, --build,          │
+│                  --run-native, --debug-heap, --opt none|speed           │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -184,7 +192,8 @@ Notice instruction `[5]` (`print(r2)`): `r2` drops out of `LiveAfter`, so `Activ
 | Borrow Lifetimes | Backward liveness (`liveness.rs`) + forward loan audit (`audit.rs`) | NLL constraint solver / Polonius (`loan_live_at`) |
 | Struct Field Granularity | Whole-variable ownership (partial moves rejected with `E0326`) | Per-field MIR place projections (`_1.0`, `_1.1`) |
 | References in Structs / Returns | Disallowed (no explicit lifetime annotations) | Explicit lifetime parameters (`'a`, elision rules) |
-| Runtime Verification | `SimulatedHeap` with `is_freed` & leak checks (`ICE001`–`ICE003`) | Miri (Stacked/Tree Borrows) |
+| Runtime Verification | `SimulatedHeap` + native `ESCROW_DEBUG_HEAP=1` (`ICE001`–`ICE003`) | Miri (Stacked/Tree Borrows) / ASan |
+| Native Codegen | Cranelift backend (`src/codegen/cranelift.rs` → `.obj` → `.exe`) | `rustc_codegen_cranelift` / `rustc_codegen_llvm` |
 
 ---
 
@@ -213,4 +222,4 @@ Because every stage communicates exclusively via flat integer IDs (`NodeId`, `Va
 
 1. **Generics & Traits (Monomorphization):** Add a type-parameter substitution pass between Stage 2 and Stage 3 that instantiates concrete `CoreFunction`s per concrete type tuple—Stages 3, 4, and 5 require zero changes.
 2. **Per-Field Partial Moves & Disjoint Borrows:** Replace `VarId` in Pass 1 and Pass 3 with `Place { root: VarId, fields: Vec<String> }`.
-3. **Native Codegen (C or Cranelift backend):** Add `src/codegen/` consuming the verified, drop-elaborated `CfgProgram` right alongside `src/interp/`—every `free` and `free?` is already placed!
+3. **Additional Native Backends (`CodegenBackend` trait):** Cranelift native codegen (`src/codegen/cranelift.rs`) is already live—implement `CodegenBackend` to plug in LLVM, WebAssembly, or a C backend alongside it with zero changes to Stages 1–4.

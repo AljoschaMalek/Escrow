@@ -747,15 +747,15 @@ const html = `<!DOCTYPE html>
       <div class="cover-kicker">Compiler Architecture &amp; User Field Guide</div>
       <h1 class="cover-title" style="color:#ffffff;">Escrow</h1>
       <p class="cover-subtitle">
-        A transparent, zero-dependency teaching compiler and interpreter for understanding how
-        Rust-style ownership, move semantics, drop flags, and Non-Lexical Lifetimes (NLL) work
-        under the hood—down to the exact instruction.
+        A transparent teaching compiler and interpreter for understanding how Rust-style
+        ownership, move semantics, drop flags, and Non-Lexical Lifetimes (NLL) work under
+        the hood—from source code all the way to native Cranelift x86-64 executables.
       </p>
       <div class="cover-meta">
         <span><strong>Branch:</strong> full-implementation</span>
-        <span><strong>Pipeline:</strong> 5 Inspectable Stages</span>
-        <span><strong>Host:</strong> Zero-Dep Rust 2021</span>
-        <span><strong>Suite:</strong> 27 Passing Tests</span>
+        <span><strong>Pipeline:</strong> 5 Stages + Native x86-64</span>
+        <span><strong>Backend:</strong> Interpreter + Cranelift</span>
+        <span><strong>Suite:</strong> 39 Passing Tests</span>
       </div>
     </div>
 
@@ -797,15 +797,14 @@ const html = `<!DOCTYPE html>
 
     <h2>30-Second Quick Start</h2>
     <p>Build Escrow with Cargo and inspect the flagship walkthrough program (<code>examples/demo.esc</code>):</p>
-    <pre># 1. Build and run the 27-test acceptance &amp; red-team suite
+    <pre># 1. Build and run all 39 tests (27 borrowck/VM + 12 native x86-64 differential .exe tests)
 cargo test
 
 # 2. Run the demo with full CFG, 3-pass Borrow Checker trace, and Simulated Heap log
 cargo run -- examples/demo.esc --dump-cfg --trace-audit --trace-heap
 
-# 3. Export Graphviz .dot or structured JSON for external diagrams / docs
-cargo run --quiet -- examples/demo.esc --dump-dot  &gt; demo.dot
-cargo run --quiet -- examples/demo.esc --dump-json &gt; demo.json</pre>
+# 3. Compile to a real standalone native executable via Cranelift &amp; inspect CLIF / x86-64 ASM
+cargo run -- examples/demo.esc --build demo.exe --dump-clif --dump-asm</pre>
 
     <div class="card" style="margin-top:10px;">
       <div class="card-title">Inside This Guide</div>
@@ -902,9 +901,15 @@ cargo run --quiet -- examples/demo.esc --dump-json &gt; demo.json</pre>
         </tr>
         <tr>
           <td><code>src/interp/</code></td>
-          <td>Stage 5</td>
+          <td>Stage 5a</td>
           <td>Executes verified CFGs on stack frames with drop flags + <code>SimulatedHeap</code> enforcing <code>is_freed</code> &amp; leak ICEs.</td>
           <td><strong>Miri</strong> (MIR interpreter)</td>
+        </tr>
+        <tr>
+          <td><code>src/codegen/</code></td>
+          <td>Stage 5b</td>
+          <td>C-ABI struct layout, Cranelift IR &amp; native <code>.obj</code> emitter, embedded <code>escrow_rt.c</code>, linker → standalone <code>.exe</code>.</td>
+          <td><code>rustc_codegen_cranelift</code></td>
         </tr>
       </tbody>
     </table>
@@ -1334,8 +1339,11 @@ cargo run --quiet -- examples/demo.esc --dump-json &gt; demo.json</pre>
         <tr><td><code>--trace-audit</code></td><td>Stage 4</td><td>Aligned per-instruction Pass 1/2/3 table flagging any failing point with <code>![pt] &lt;&lt; E0xxx</code>.</td></tr>
         <tr><td><code>--trace-heap</code></td><td>Stage 5</td><td>Chronological <code>ALLOC</code> / <code>READ</code> / <code>WRITE</code> / <code>FREE</code> log + <code>isFreed</code> summary.</td></tr>
         <tr><td><code>--dump-all</code></td><td>Stages 1–5</td><td>Enables all human-readable inspection dumps in a single run.</td></tr>
-        <tr><td><code>--dump-json</code></td><td>Stages 3–5</td><td>Emits one structured JSON bundle (status, error, stdout, CFG, audit trace, heap stats) for scripts &amp; PDF tools.</td></tr>
-        <tr><td><code>--check</code></td><td>Stages 1–4</td><td>Parses, type-checks, and borrow-checks without running the Stage 5 interpreter.</td></tr>
+        <tr><td><code>--dump-json</code></td><td>Stages 3–5a</td><td>Emits one structured JSON bundle (status, error, stdout, CFG, audit trace, heap stats) for scripts &amp; PDF tools.</td></tr>
+        <tr><td><code>--dump-clif</code> / <code>--dump-asm</code></td><td>Stage 5b</td><td>Prints Cranelift IR (CLIF) or disassembled native x86-64/ARM64 machine instructions.</td></tr>
+        <tr><td><code>--build &lt;exe&gt;</code> / <code>--emit-obj</code></td><td>Stage 5b</td><td>Compiles via Cranelift to a standalone native executable (linked with <code>escrow_rt.c</code>) or raw <code>.obj</code> file.</td></tr>
+        <tr><td><code>--run-native</code> / <code>--debug-heap</code></td><td>Stage 5b</td><td>Builds and runs a native binary directly on CPU (<code>--debug-heap</code> enables native leak/UAF checks).</td></tr>
+        <tr><td><code>--check</code> / <code>--opt &lt;lvl&gt;</code></td><td>Stages 1–5b</td><td><code>--check</code> skips execution; <code>--opt none|speed</code> sets Cranelift optimization level.</td></tr>
       </tbody>
     </table>
   </div>
@@ -1412,10 +1420,10 @@ cargo run --quiet -- examples/demo.esc --dump-json &gt; demo.json</pre>
         </p>
       </div>
       <div class="card">
-        <div class="card-title">3. Native Codegen</div>
+        <div class="card-title">3. More Native Targets &amp; JIT</div>
         <p style="font-size:8.2pt;margin:0;">
-          Add <code>src/codegen/</code> (emitting C or Cranelift IR) right next to <code>src/interp/</code>.
-          Every <code>free</code> and <code>free?</code> is already placed in <code>CfgProgram</code>!
+          Cranelift native <code>.obj</code>/<code>.exe</code> codegen is already live behind
+          <code>CodegenBackend</code>! Add <code>cranelift-jit</code>, WASM, or LLVM backends with zero changes to Stages 1–4.
         </p>
       </div>
     </div>
