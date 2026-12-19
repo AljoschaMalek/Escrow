@@ -1,0 +1,34 @@
+// Computes and prints the first 100 prime numbers (2 through 541).
+
+fn is_prime(n: int) -> bool {
+    if n < 2 {
+        return false;
+    }
+    if n == 2 {
+        return true;
+    }
+    if n % 2 == 0 {
+        return false;
+    }
+    let d = 3;
+    while d * d <= n {
+        if n % d == 0 {
+            return false;
+        }
+        d += 2;
+    }
+    return true;
+}
+
+fn main() {
+    let count = 0;
+    let candidate = 2;
+    while count < 100 {
+        if is_prime(candidate) {
+            print(candidate);
+            count += 1;
+        }
+        candidate += 1;
+    }
+    assert(count == 100);
+}

@@ -383,6 +383,18 @@ fn multi_file_import_resolution() {
 }
 
 #[test]
+fn primes_first_100_interpreter() {
+    let res = run_fixture("primes_100.esc").expect("primes_100 should pass");
+    let run = res.run_report.expect("should execute");
+    assert_eq!(run.stdout.len(), 100);
+    assert_eq!(run.stdout[0], "2");
+    assert_eq!(run.stdout[9], "29");
+    assert_eq!(run.stdout[24], "97");
+    assert_eq!(run.stdout[99], "541");
+    assert_eq!(run.heap_stats.live_at_exit, 0);
+}
+
+#[test]
 fn all_inspection_dumpers_produce_structured_output() {
     let res = compile_and_run_file(Path::new("examples/demo.esc"), &quiet_opts()).unwrap();
     let ast_txt = frontend::format_ast(&res.ast);

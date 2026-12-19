@@ -254,6 +254,11 @@ fn native_recursion_logic_and_string_equality() {
 }
 
 #[test]
+fn native_primes_100_matches_interpreter() {
+    assert_native_matches_interp_file("primes_100", "tests/fixtures/primes_100.esc");
+}
+
+#[test]
 fn native_clif_and_asm_dumps_work_at_both_opt_levels() {
     let opts = CompileOptions {
         check_only: true,
