@@ -12,6 +12,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::codegen::runtime::RUNTIME_C_SOURCE;
 use crate::diag::{Diagnostic, ErrorKind};
 
+/// Embedded Windows `.ico` icon compiled into every native Escrow executable on Windows.
+#[cfg(windows)]
+const EXE_ICON_BYTES: &[u8] = include_bytes!("../../assets/icons/escrow_exe.ico");
+
 /// Link `object_bytes` (a COFF/ELF/Mach-O object file) with `escrow_rt.c` into `output_exe`.
 pub fn link_executable(object_bytes: &[u8], output_exe: &Path) -> Result<(), Diagnostic> {
     let compiler = find_c_linker()?;
@@ -67,10 +71,16 @@ pub fn link_executable(object_bytes: &[u8], output_exe: &Path) -> Result<(), Dia
             }
         }
 
-        let output = Command::new(&compiler)
-            .arg("-O2")
-            .arg(&prog_obj)
-            .arg(&rt_c)
+        let mut cmd = Command::new(&compiler);
+        cmd.arg("-O2").arg(&prog_obj).arg(&rt_c);
+
+        // On Windows, embed Escrow's native `.ico` resource into the output `.exe` if `windres` is available.
+        #[cfg(windows)]
+        if let Some(icon_obj) = compile_windows_icon_resource(&temp_dir) {
+            cmd.arg(icon_obj);
+        }
+
+        let output = cmd
             .arg("-o")
             .arg(output_exe)
             .output()
@@ -125,4 +135,30 @@ fn find_c_linker() -> Result<String, Diagnostic> {
         "no C linker (`gcc`, `clang`, or `cc`) found on PATH; use `--emit-obj` to output the raw object file",
         None,
     ))
+}
+
+#[cfg(windows)]
+fn compile_windows_icon_resource(temp_dir: &Path) -> Option<std::path::PathBuf> {
+    let ico_path = temp_dir.join("escrow_exe.ico");
+    let rc_path = temp_dir.join("escrow_icon.rc");
+    let res_obj = temp_dir.join("escrow_icon.o");
+
+    fs::write(&ico_path, EXE_ICON_BYTES).ok()?;
+    let ico_rc = ico_path.to_string_lossy().replace('\\', "/");
+    fs::write(&rc_path, format!("1 ICON \"{}\"\n", ico_rc)).ok()?;
+
+    let status = Command::new("windres")
+        .arg(&rc_path)
+        .arg("-O")
+        .arg("coff")
+        .arg("-o")
+        .arg(&res_obj)
+        .status()
+        .ok()?;
+
+    if status.success() && res_obj.exists() {
+        Some(res_obj)
+    } else {
+        None
+    }
 }
